@@ -7,6 +7,8 @@ from models import AdminUser, ClimactericFruit, NonClimactericFruit
 
 class StorageManager:
     """Mengelola data stok (Antrean FIFO), riwayat aktivitas (Tumpukan LIFO), dan file JSON"""
+    MAX_CAPACITY_KG = 10000  # Batas maksimal penyimpanan: 10 ton = 10.000 kg
+
     def __init__(self, data_filename="sachetyx_data.json"):
         base_dir = os.path.dirname(os.path.abspath(__file__))
         self.data_file = os.path.join(base_dir, data_filename)
@@ -30,17 +32,21 @@ class StorageManager:
         self.load_data()
 
     def authenticate(self, username, password):
-        """Memverifikasi login dengan memanggil metode internal objek AdminUser"""
+        """Memverifikasi login dan mengembalikan objek AdminUser jika cocok"""
         for user in self.users:
             if user.get_username() == username and user.verify_password(password):
-                return True
-        return False
+                return user
+        return None
 
     def get_fruit_list(self):
         return sorted(list(self.fruit_database.keys()))
 
     def get_fruit_type(self, fruit_name):
         return self.fruit_database.get(fruit_name)
+
+    def get_total_stock_kg(self):
+        """Menghitung total berat seluruh buah di ruang penyimpanan saat ini (kg)"""
+        return sum(item.get_quantity() for item in self.fruit_queue)
 
     def add_fruit_type(self, name, fruit_type):
         name = name.strip() if isinstance(name, str) else ""
@@ -79,6 +85,16 @@ class StorageManager:
         f_type = self.get_fruit_type(name)
         if f_type not in ("Klimakterik", "Non-Klimakterik"):
             raise ValueError("Jenis buah harus ditambahkan ke daftar terlebih dahulu.")
+
+        current_total = self.get_total_stock_kg()
+        if current_total + qty > self.MAX_CAPACITY_KG:
+            sisa_kapasitas = max(0, self.MAX_CAPACITY_KG - current_total)
+            raise ValueError(
+                f"Kapasitas ruang penyimpanan maksimal 10 ton (10.000 kg)!\n"
+                f"Stok terpakai saat ini: {current_total:,} kg\n"
+                f"Sisa kapasitas tersedia: {sisa_kapasitas:,} kg"
+            )
+
         created_at = datetime.now().astimezone()
         now = created_at.strftime("%H:%M:%S")
 

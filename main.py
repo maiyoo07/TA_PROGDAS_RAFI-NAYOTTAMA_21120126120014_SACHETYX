@@ -17,6 +17,7 @@ class SacethyxApp:
         self.manager = StorageManager()
         self.is_logged_in = False
         self.current_user = ""
+        self.current_role = ""
 
         # Styling ttk modern
         style = ttk.Style()
@@ -32,12 +33,14 @@ class SacethyxApp:
         for widget in self.root.winfo_children():
             widget.destroy()
 
-    
+    # =========================================================================
     # 1. HALAMAN LOGIN
-    
+    # =========================================================================
     def show_login_screen(self):
         self.clear_window()
         self.is_logged_in = False
+        self.current_user = ""
+        self.current_role = ""
 
         login_frame = tk.Frame(
             self.root, bg="white", bd=1, relief="solid", padx=45, pady=40
@@ -77,7 +80,6 @@ class SacethyxApp:
         )
         btn_login.pack()
 
-        # Bind tombol Enter untuk login cepat
         self.root.bind("<Return>", lambda event: self.handle_login())
 
     def handle_login(self):
@@ -91,11 +93,15 @@ class SacethyxApp:
             )
             return
 
-        if self.manager.authenticate(username, password):
+        user = self.manager.authenticate(username, password)
+        if user:
             self.root.unbind("<Return>")
             self.is_logged_in = True
-            self.current_user = username
-            self.manager.push_log(f"Pengguna '{username}' berhasil masuk ke sistem.")
+            self.current_user = user.get_username()
+            self.current_role = user.get_role()
+            self.manager.push_log(
+                f"Pengguna '{self.current_user}' ({self.current_role}) berhasil masuk ke sistem."
+            )
             self.show_dashboard()
         else:
             messagebox.showerror(
@@ -103,13 +109,12 @@ class SacethyxApp:
                 "Nama pengguna atau kata sandi salah!\nSilakan periksa kembali kredensial Anda."
             )
 
-    
+    # =========================================================================
     # 2. DASBOR UTAMA
- 
+    # =========================================================================
     def show_dashboard(self):
         self.clear_window()
 
-        # Bilah Header Atas
         header = tk.Frame(self.root, bg="#1e6f50", height=62)
         header.pack(fill="x")
 
@@ -125,11 +130,10 @@ class SacethyxApp:
         ).pack(side="right", padx=20, pady=15)
 
         tk.Label(
-            header, text=f"Operator: {self.current_user}",
+            header, text=f"{self.current_role}: {self.current_user}",
             font=("Segoe UI", 10), fg="#e0f2f1", bg="#1e6f50"
         ).pack(side="right", padx=10)
 
-        # Kontainer Tab Navigasi
         self.notebook = ttk.Notebook(self.root)
         self.notebook.pack(fill="both", expand=True, padx=18, pady=15)
 
@@ -145,7 +149,6 @@ class SacethyxApp:
         self.build_inventory_tab()
         self.build_logs_tab()
 
-        # Sinkronisasi tampilan awal & mulai loop sensor
         self.refresh_all_views()
         self.update_sensor_simulation()
 
@@ -153,9 +156,9 @@ class SacethyxApp:
         self.manager.push_log(f"Pengguna '{self.current_user}' keluar dari sistem.")
         self.show_login_screen()
 
-    
+    # =========================================================================
     # TAB 1: PEMANTAUAN MIKROKLIMAT & KARTRID KARBON AKTIF
-    
+    # =========================================================================
     def build_monitor_tab(self):
         tk.Label(
             self.tab_monitor,
@@ -168,24 +171,19 @@ class SacethyxApp:
         for i in range(4):
             cards_frame.columnconfigure(i, weight=1, uniform="sensor_card")
 
-        # Kartu 1: Suhu Ruangan
         self.lbl_temp_val = self.create_sensor_card(
             cards_frame, 0, "Suhu Ruangan", "12.4 °C", "#0275d8", "Target Ideal: 10°C - 15°C"
         )
-        # Kartu 2: Kelembapan Relatif
         self.lbl_hum_val = self.create_sensor_card(
             cards_frame, 1, "Kelembapan (RH)", "88.5 %", "#5bc0de", "Target Ideal: 85% - 92%"
         )
-        # Kartu 3: Kadar Gas Etilen
         self.lbl_eth_val = self.create_sensor_card(
             cards_frame, 2, "Kadar Gas Etilen", f"{self.manager.ethylene_val} ppm", "#f0ad4e", "Ambang Batas: < 3.0 ppm"
         )
-        # Kartu 4: Kapasitas Kartrid Ampas Tebu
         self.lbl_cart_val = self.create_sensor_card(
             cards_frame, 3, "Kesehatan Kartrid", f"{self.manager.cartridge_health} %", "#2e7d32", "Media: Karbon Ampas Tebu"
         )
 
-        # Banner Status Sistem
         self.lbl_system_status = tk.Label(
             self.tab_monitor,
             text="STATUS SISTEM: NORMAL - Penyaringan Gas Etilen Optimal",
@@ -193,7 +191,6 @@ class SacethyxApp:
         )
         self.lbl_system_status.pack(fill="x", padx=25, pady=22)
 
-        # Panel Kontrol Simulasi & Pemeliharaan
         ctrl_frame = tk.LabelFrame(
             self.tab_monitor, text=" Kontrol Simulasi & Pemeliharaan Perangkat ",
             font=("Segoe UI", 10, "bold"), bg="white", padx=20, pady=18
@@ -223,9 +220,7 @@ class SacethyxApp:
         return lbl_val
 
     def simulate_ethylene_spike(self):
-        """Mensimulasikan lonjakan gas etilen akibat pematangan buah di ruang simpan"""
         self.manager.ethylene_val = 4.85
-        # Kapasitas kartrid turun 25% setiap kali menyerap lonjakan gas besar (titik jenuh di 15%)
         self.manager.cartridge_health = max(15, self.manager.cartridge_health - 25)
         self.manager.push_log(
             f"SIMULASI: Lonjakan gas etilen terdeteksi ({self.manager.ethylene_val} ppm)! "
@@ -234,7 +229,6 @@ class SacethyxApp:
         self.refresh_all_views()
 
     def replace_cartridge(self):
-        """Mengganti kartrid karbon aktif ampas tebu yang sudah jenuh"""
         self.manager.cartridge_health = 100
         self.manager.push_log("PEMELIHARAAN: Kartrid karbon aktif ampas tebu telah diganti baru (100%).")
         messagebox.showinfo(
@@ -244,18 +238,15 @@ class SacethyxApp:
         self.refresh_all_views()
 
     def update_sensor_simulation(self):
-        """Memperbarui nilai simulasi sensor secara otomatis setiap 2,5 detik"""
         if not self.is_logged_in:
             return
 
         temp = round(random.uniform(11.8, 13.5), 1)
         humidity = round(random.uniform(86.0, 91.5), 1)
 
-        # Selama kartrid belum menyentuh titik jenuh (> 15%), karbon aktif masih bisa menurunkan etilen
         if self.manager.cartridge_health > 15 and self.manager.ethylene_val > 1.0:
             self.manager.ethylene_val = round(self.manager.ethylene_val - 0.25, 2)
         else:
-            # Jika kartrid sudah jenuh (<= 15%), etilen bertahan tinggi/fluktuatif
             self.manager.ethylene_val = round(self.manager.ethylene_val + random.uniform(-0.05, 0.12), 2)
 
         self.lbl_temp_val.config(text=f"{temp} °C")
@@ -263,7 +254,6 @@ class SacethyxApp:
         self.lbl_eth_val.config(text=f"{self.manager.ethylene_val} ppm")
         self.lbl_cart_val.config(text=f"{self.manager.cartridge_health} %")
 
-        # Evaluasi kondisi sistem: peringatan dini dimulai pada 25%, jenuh total pada 15%
         if self.manager.ethylene_val >= 3.0 and self.manager.cartridge_health <= 15:
             self.lbl_system_status.config(
                 text="STATUS SISTEM: KRITIS - Kadar Etilen Tinggi & Kartrid Jenuh Total (15%)!",
@@ -285,96 +275,113 @@ class SacethyxApp:
                 fg="#2e7d32"
             )
 
-        # Menjadwalkan pembaruan berikutnya tanpa membekukan GUI
         self.root.after(2500, self.update_sensor_simulation)
 
     # =========================================================================
     # TAB 2: MANAJEMEN STOK BUAH (ANTREAN FIFO)
     # =========================================================================
     def build_inventory_tab(self):
-        # --- Bagian Atas: Formulir Tambah Buah ---
-        form_add = tk.LabelFrame(
-            self.tab_inventory, text=" Tambah Stok Buah Masuk ke Ruang Penyimpanan ",
-            font=("Segoe UI", 10, "bold"), bg="white", padx=15, pady=12
+        is_operator = ("Operator" in self.current_role)
+
+        if is_operator:
+            # --- Bagian Atas: Formulir Tambah Buah (Hanya Operator) ---
+            form_add = tk.LabelFrame(
+                self.tab_inventory, text=" Tambah Stok Buah Masuk ke Ruang Penyimpanan (Maks. 10 Ton) ",
+                font=("Segoe UI", 10, "bold"), bg="white", padx=15, pady=12
+            )
+            form_add.pack(fill="x", padx=20, pady=(15, 10))
+
+            tk.Label(form_add, text="Pilih Jenis Buah:", font=("Segoe UI", 10), bg="white").grid(row=0, column=0, padx=5, sticky="w")
+            fruit_names = self.manager.get_fruit_list()
+            self.combo_fruit_in = ttk.Combobox(
+                form_add, values=fruit_names, state="readonly", width=22, font=("Segoe UI", 10)
+            )
+            self.combo_fruit_in.grid(row=0, column=1, padx=5)
+            if fruit_names:
+                self.combo_fruit_in.current(0)
+            self.combo_fruit_in.bind("<<ComboboxSelected>>", self.on_fruit_selected)
+
+            self.lbl_auto_type = tk.Label(
+                form_add, text="", font=("Segoe UI", 9, "bold"), fg="#1e6f50", bg="#e8f5e9", padx=10, pady=3
+            )
+            self.lbl_auto_type.grid(row=0, column=2, padx=10)
+            self.on_fruit_selected()
+
+            tk.Label(form_add, text="Jumlah (kg):", font=("Segoe UI", 10), bg="white").grid(row=0, column=3, padx=5)
+            self.entry_qty_in = tk.Entry(form_add, width=10, font=("Segoe UI", 10), bd=2, relief="groove")
+            self.entry_qty_in.grid(row=0, column=4, padx=5)
+
+            self.btn_add_stock = tk.Button(
+                form_add, text="+ Simpan ke Antrean", font=("Segoe UI", 10, "bold"),
+                bg="#1e6f50", fg="white", padx=14, pady=4, relief="flat", cursor="hand2",
+                command=self.handle_add_fruit,
+                state=tk.NORMAL if fruit_names else tk.DISABLED
+            )
+            self.btn_add_stock.grid(row=0, column=5, padx=10)
+
+            # --- Bagian Kelola Jenis Buah (Hanya Operator) ---
+            catalog_frame = tk.LabelFrame(
+                self.tab_inventory, text=" Kelola Jenis Buah ",
+                font=("Segoe UI", 10, "bold"), bg="white", padx=12, pady=8
+            )
+            catalog_frame.pack(fill="x", padx=20, pady=(0, 8))
+
+            tk.Label(
+                catalog_frame, text="Jenis baru:", font=("Segoe UI", 9), bg="white"
+            ).grid(row=0, column=0, padx=4, pady=4, sticky="w")
+            self.entry_new_fruit = tk.Entry(catalog_frame, width=20, font=("Segoe UI", 9))
+            self.entry_new_fruit.grid(row=0, column=1, padx=4, pady=4)
+            tk.Label(
+                catalog_frame, text="Klasifikasi:", font=("Segoe UI", 9), bg="white"
+            ).grid(row=0, column=2, padx=4, pady=4)
+            self.combo_new_fruit_type = ttk.Combobox(
+                catalog_frame, values=("Klimakterik", "Non-Klimakterik"),
+                state="readonly", width=19, font=("Segoe UI", 9)
+            )
+            self.combo_new_fruit_type.current(0)
+            self.combo_new_fruit_type.grid(row=0, column=3, padx=4, pady=4)
+            tk.Button(
+                catalog_frame, text="Tambah Jenis", font=("Segoe UI", 9, "bold"),
+                bg="#1e6f50", fg="white", padx=10, pady=3, relief="flat",
+                cursor="hand2", command=self.handle_add_fruit_type
+            ).grid(row=0, column=4, padx=8, pady=4)
+
+            tk.Label(
+                catalog_frame, text="Hapus dari daftar:", font=("Segoe UI", 9), bg="white"
+            ).grid(row=1, column=0, padx=4, pady=4, sticky="w")
+            self.combo_delete_fruit = ttk.Combobox(
+                catalog_frame, values=fruit_names,
+                state="readonly", width=19, font=("Segoe UI", 9)
+            )
+            self.combo_delete_fruit.grid(row=1, column=1, padx=4, pady=4)
+            if fruit_names:
+                self.combo_delete_fruit.current(0)
+            tk.Button(
+                catalog_frame, text="Hapus Jenis", font=("Segoe UI", 9, "bold"),
+                bg="#d9534f", fg="white", padx=10, pady=3, relief="flat",
+                cursor="hand2", command=self.handle_delete_fruit_type
+            ).grid(row=1, column=4, padx=8, pady=4)
+            tk.Label(
+                catalog_frame, text="Stok yang sudah tercatat tidak ikut dihapus.",
+                font=("Segoe UI", 8, "italic"), fg="#666666", bg="white"
+            ).grid(row=1, column=2, columnspan=2, padx=4, pady=4, sticky="w")
+        else:
+            # --- Banner Mode Read-Only untuk Admin ---
+            tk.Label(
+                self.tab_inventory,
+                text="Mode Pemantauan (Read-Only): Anda masuk sebagai Admin dan hanya dapat melihat data stok buah.",
+                font=("Segoe UI", 10, "bold"), fg="#0275d8", bg="#e8f4fd", pady=10, relief="groove"
+            ).pack(fill="x", padx=20, pady=(15, 10))
+
+        # --- Indikator Kapasitas Terpakai (Tampil untuk Admin & Operator) ---
+        self.lbl_capacity_info = tk.Label(
+            self.tab_inventory,
+            text="Kapasitas Ruang Penyimpanan: 0 / 10,000 kg (0.0%)",
+            font=("Segoe UI", 9, "bold"), fg="#1e6f50", bg="#f0fdf4", pady=5, relief="solid", bd=1
         )
-        form_add.pack(fill="x", padx=20, pady=(15, 10))
+        self.lbl_capacity_info.pack(fill="x", padx=20, pady=(2, 4))
 
-        tk.Label(form_add, text="Pilih Jenis Buah:", font=("Segoe UI", 10), bg="white").grid(row=0, column=0, padx=5, sticky="w")
-        fruit_names = self.manager.get_fruit_list()
-        self.combo_fruit_in = ttk.Combobox(
-            form_add, values=fruit_names, state="readonly", width=22, font=("Segoe UI", 10)
-        )
-        self.combo_fruit_in.grid(row=0, column=1, padx=5)
-        if fruit_names:
-            self.combo_fruit_in.current(0)
-        self.combo_fruit_in.bind("<<ComboboxSelected>>", self.on_fruit_selected)
-
-        # Label Klasifikasi Otomatis
-        self.lbl_auto_type = tk.Label(
-            form_add, text="", font=("Segoe UI", 9, "bold"), fg="#1e6f50", bg="#e8f5e9", padx=10, pady=3
-        )
-        self.lbl_auto_type.grid(row=0, column=2, padx=10)
-        self.on_fruit_selected()
-
-        tk.Label(form_add, text="Jumlah (kg):", font=("Segoe UI", 10), bg="white").grid(row=0, column=3, padx=5)
-        self.entry_qty_in = tk.Entry(form_add, width=10, font=("Segoe UI", 10), bd=2, relief="groove")
-        self.entry_qty_in.grid(row=0, column=4, padx=5)
-
-        self.btn_add_stock = tk.Button(
-            form_add, text="+ Simpan ke Antrean", font=("Segoe UI", 10, "bold"),
-            bg="#1e6f50", fg="white", padx=14, pady=4, relief="flat", cursor="hand2",
-            command=self.handle_add_fruit,
-            state=tk.NORMAL if fruit_names else tk.DISABLED
-        )
-        self.btn_add_stock.grid(row=0, column=5, padx=10)
-
-        catalog_frame = tk.LabelFrame(
-            self.tab_inventory, text=" Kelola Jenis Buah ",
-            font=("Segoe UI", 10, "bold"), bg="white", padx=12, pady=8
-        )
-        catalog_frame.pack(fill="x", padx=20, pady=(0, 8))
-
-        tk.Label(
-            catalog_frame, text="Jenis baru:", font=("Segoe UI", 9), bg="white"
-        ).grid(row=0, column=0, padx=4, pady=4, sticky="w")
-        self.entry_new_fruit = tk.Entry(catalog_frame, width=20, font=("Segoe UI", 9))
-        self.entry_new_fruit.grid(row=0, column=1, padx=4, pady=4)
-        tk.Label(
-            catalog_frame, text="Klasifikasi:", font=("Segoe UI", 9), bg="white"
-        ).grid(row=0, column=2, padx=4, pady=4)
-        self.combo_new_fruit_type = ttk.Combobox(
-            catalog_frame, values=("Klimakterik", "Non-Klimakterik"),
-            state="readonly", width=19, font=("Segoe UI", 9)
-        )
-        self.combo_new_fruit_type.current(0)
-        self.combo_new_fruit_type.grid(row=0, column=3, padx=4, pady=4)
-        tk.Button(
-            catalog_frame, text="Tambah Jenis", font=("Segoe UI", 9, "bold"),
-            bg="#1e6f50", fg="white", padx=10, pady=3, relief="flat",
-            cursor="hand2", command=self.handle_add_fruit_type
-        ).grid(row=0, column=4, padx=8, pady=4)
-
-        tk.Label(
-            catalog_frame, text="Hapus dari daftar:", font=("Segoe UI", 9), bg="white"
-        ).grid(row=1, column=0, padx=4, pady=4, sticky="w")
-        self.combo_delete_fruit = ttk.Combobox(
-            catalog_frame, values=fruit_names,
-            state="readonly", width=19, font=("Segoe UI", 9)
-        )
-        self.combo_delete_fruit.grid(row=1, column=1, padx=4, pady=4)
-        if fruit_names:
-            self.combo_delete_fruit.current(0)
-        tk.Button(
-            catalog_frame, text="Hapus Jenis", font=("Segoe UI", 9, "bold"),
-            bg="#d9534f", fg="white", padx=10, pady=3, relief="flat",
-            cursor="hand2", command=self.handle_delete_fruit_type
-        ).grid(row=1, column=4, padx=8, pady=4)
-        tk.Label(
-            catalog_frame, text="Stok yang sudah tercatat tidak ikut dihapus.",
-            font=("Segoe UI", 8, "italic"), fg="#666666", bg="white"
-        ).grid(row=1, column=2, columnspan=2, padx=4, pady=4, sticky="w")
-
-        # --- Bagian Tengah: Tabel Antrean Stok (Treeview) ---
+        # --- Bagian Tengah: Tabel Antrean Stok (Tampil untuk Admin & Operator) ---
         table_frame = tk.Frame(self.tab_inventory, bg="white")
         table_frame.pack(fill="both", expand=True, padx=20, pady=5)
 
@@ -400,36 +407,36 @@ class SacethyxApp:
         self.tree.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
 
-        # Event klik baris tabel untuk memudahkan pemilihan pengeluaran buah
         self.tree.bind("<<TreeviewSelect>>", self.on_table_row_click)
 
-        # --- Bagian Bawah: Formulir Pengeluaran Buah (Smart-FIFO) ---
-        form_out = tk.LabelFrame(
-            self.tab_inventory, text=" Pengeluaran / Distribusi Buah (Prioritas Stok Terlama / FIFO) ",
-            font=("Segoe UI", 10, "bold"), bg="white", padx=15, pady=12
-        )
-        form_out.pack(fill="x", padx=20, pady=(8, 15))
+        if is_operator:
+            # --- Bagian Bawah: Formulir Pengeluaran Buah (Hanya Operator) ---
+            form_out = tk.LabelFrame(
+                self.tab_inventory, text=" Pengeluaran / Distribusi Buah (Prioritas Stok Terlama / FIFO) ",
+                font=("Segoe UI", 10, "bold"), bg="white", padx=15, pady=12
+            )
+            form_out.pack(fill="x", padx=20, pady=(8, 15))
 
-        tk.Label(form_out, text="Buah yang Dikeluarkan:", font=("Segoe UI", 10), bg="white").grid(row=0, column=0, padx=5)
-        self.combo_fruit_out = ttk.Combobox(
-            form_out, values=[], state="readonly", width=22, font=("Segoe UI", 10)
-        )
-        self.combo_fruit_out.grid(row=0, column=1, padx=5)
+            tk.Label(form_out, text="Buah yang Dikeluarkan:", font=("Segoe UI", 10), bg="white").grid(row=0, column=0, padx=5)
+            self.combo_fruit_out = ttk.Combobox(
+                form_out, values=[], state="readonly", width=22, font=("Segoe UI", 10)
+            )
+            self.combo_fruit_out.grid(row=0, column=1, padx=5)
 
-        tk.Label(form_out, text="Jumlah Keluar (kg):", font=("Segoe UI", 10), bg="white").grid(row=0, column=2, padx=10)
-        self.entry_qty_out = tk.Entry(form_out, width=10, font=("Segoe UI", 10), bd=2, relief="groove")
-        self.entry_qty_out.grid(row=0, column=3, padx=5)
+            tk.Label(form_out, text="Jumlah Keluar (kg):", font=("Segoe UI", 10), bg="white").grid(row=0, column=2, padx=10)
+            self.entry_qty_out = tk.Entry(form_out, width=10, font=("Segoe UI", 10), bd=2, relief="groove")
+            self.entry_qty_out.grid(row=0, column=3, padx=5)
 
-        tk.Button(
-            form_out, text="Keluarkan Stok (FIFO)", font=("Segoe UI", 10, "bold"),
-            bg="#d9534f", fg="white", padx=14, pady=4, relief="flat", cursor="hand2",
-            command=self.handle_dispatch_fruit
-        ).grid(row=0, column=4, padx=12)
+            tk.Button(
+                form_out, text="Keluarkan Stok (FIFO)", font=("Segoe UI", 10, "bold"),
+                bg="#d9534f", fg="white", padx=14, pady=4, relief="flat", cursor="hand2",
+                command=self.handle_dispatch_fruit
+            ).grid(row=0, column=4, padx=12)
 
-        tk.Label(
-            form_out, text="*Tips: Klik baris pada tabel di atas untuk memilih buah secara otomatis.",
-            font=("Segoe UI", 8, "italic"), fg="#666666", bg="white"
-        ).grid(row=1, column=0, columnspan=5, sticky="w", padx=5, pady=(6, 0))
+            tk.Label(
+                form_out, text="*Tips: Klik baris pada tabel di atas untuk memilih buah secara otomatis.",
+                font=("Segoe UI", 8, "italic"), fg="#666666", bg="white"
+            ).grid(row=1, column=0, columnspan=5, sticky="w", padx=5, pady=(6, 0))
 
     def on_fruit_selected(self, event=None):
         selected_fruit = self.combo_fruit_in.get()
@@ -446,14 +453,14 @@ class SacethyxApp:
             )
 
     def on_table_row_click(self, event):
+        if not hasattr(self, "combo_fruit_out"):
+            return
         selected = self.tree.selection()
         if selected:
             values = self.tree.item(selected[0], "values")
-            fruit_name = values[1]
-            fruit_qty = values[3]
-            self.combo_fruit_out.set(fruit_name)
+            self.combo_fruit_out.set(values[1])
             self.entry_qty_out.delete(0, tk.END)
-            self.entry_qty_out.insert(0, str(fruit_qty))
+            self.entry_qty_out.insert(0, str(values[3]))
 
     def handle_add_fruit(self):
         name = self.combo_fruit_in.get()
@@ -470,7 +477,12 @@ class SacethyxApp:
             messagebox.showwarning("Input Tidak Valid", "Masukkan jumlah berat buah (kg) dalam angka bulat positif!")
             return
 
-        self.manager.add_fruit_batch(name, int(qty_str))
+        try:
+            self.manager.add_fruit_batch(name, int(qty_str))
+        except ValueError as err:
+            messagebox.showwarning("Kapasitas Penuh", str(err))
+            return
+
         self.entry_qty_in.delete(0, tk.END)
         self.refresh_all_views()
 
@@ -568,16 +580,27 @@ class SacethyxApp:
                 item.get_storage_advice()
             ))
 
-        sorted_available = sorted(list(available_fruits))
-        self.combo_fruit_out["values"] = sorted_available
-        if sorted_available and self.combo_fruit_out.get() not in sorted_available:
-            self.combo_fruit_out.current(0)
-        elif not sorted_available:
-            self.combo_fruit_out.set("")
+        # Perbarui indikator kapasitas 10 ton (10.000 kg)
+        total_kg = self.manager.get_total_stock_kg()
+        max_kg = self.manager.MAX_CAPACITY_KG
+        pct = (total_kg / max_kg) * 100
+        self.lbl_capacity_info.config(
+            text=f"Kapasitas Ruang Penyimpanan: {total_kg:,} / {max_kg:,} kg ({pct:.1f}%) — Sisa: {max(0, max_kg - total_kg):,} kg",
+            fg="#d9534f" if total_kg >= max_kg else "#1e6f50",
+            bg="#fef2f2" if total_kg >= max_kg else "#f0fdf4"
+        )
 
+        if hasattr(self, "combo_fruit_out"):
+            sorted_available = sorted(list(available_fruits))
+            self.combo_fruit_out["values"] = sorted_available
+            if sorted_available and self.combo_fruit_out.get() not in sorted_available:
+                self.combo_fruit_out.current(0)
+            elif not sorted_available:
+                self.combo_fruit_out.set("")
 
+    # =========================================================================
     # TAB 3: RIWAYAT AKTIVITAS (TUMPUKAN LIFO) & INFO SISTEM
-    
+    # =========================================================================
     def build_logs_tab(self):
         tk.Label(
             self.tab_logs, text="Catatan Riwayat Aktivitas Sistem (Urutan Terbaru di Atas / Stack LIFO)",
@@ -705,7 +728,6 @@ class SacethyxApp:
 
     def refresh_logs_view(self):
         self.listbox_logs.delete(0, tk.END)
-        # Menampilkan elemen Stack dari puncak (indeks terakhir) ke dasar (LIFO)
         for log_entry in reversed(self.manager.activity_stack):
             self.listbox_logs.insert(tk.END, f"  {log_entry}")
 
@@ -718,4 +740,3 @@ if __name__ == "__main__":
     root = tk.Tk()
     app = SacethyxApp(root)
     root.mainloop()
-    
